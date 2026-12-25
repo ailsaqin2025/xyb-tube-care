@@ -1641,22 +1641,26 @@ function renderHistory() {
   container.innerHTML = historyData.map(day => {
     const d = new Date(day.date);
     const dateStr = `${d.getMonth()+1}月${d.getDate()}日`;
+    const removedCount = day.tubes.filter(td => !tubeGuideConfig.some(t => t.id === td.tubeId)).length;
     return `
       <div class="history-group">
         <div class="history-date-header">
-          ${dateStr} <span class="tube-count">${day.tubes.length}根管</span>
+          ${dateStr} <span class="tube-count">${day.tubes.length} 条记录${removedCount ? `（含 ${removedCount} 根已移除）` : ''}</span>
         </div>
         <div class="history-card">
           <div class="tubes-summary">
-            ${day.tubes.map((td, i) => `
+            ${day.tubes.map(td => {
+              const currentTube = tubeGuideConfig.find(t => t.id === td.tubeId);
+              const label = currentTube ? getTubePositionMeta(currentTube.position)?.label : `已移除管 #${td.tubeId}`;
+              return `
               <div class="tube-line">
-                <span class="dot" style="background:${colorMap[td.color]}"></span>
-                <span>${['①','②','③','④'][i]}</span>
+                <span class="dot" style="background:${colorMap[td.color] || '#9E9E9E'}"></span>
+                <span>${label || `引流管 #${td.tubeId}`}</span>
                 <strong>${td.volume}ml</strong>
-                <span>${colorLabel[td.color]}</span>
+                <span>${colorLabel[td.color] || '待确认'}</span>
                 <span class="clarity-badge ${td.isClear ? 'clarity-clear' : 'clarity-unclear'}" style="margin-left:auto;">${td.isClear ? '清澈' : '不澄清'}</span>
-              </div>
-            `).join('')}
+              </div>`;
+            }).join('')}
           </div>
           <div class="row-bottom">
             <span class="temp">🌡 ${day.temp}℃</span>
