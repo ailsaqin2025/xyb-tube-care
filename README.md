@@ -31,6 +31,7 @@
 | [数据库 Schema](./docs/superpowers/specs/2026-07-28-pancreapal-tube-care-db-schema.md) | 数据库表结构设计 |
 | [API 接口设计](./docs/superpowers/specs/2026-07-28-pancreapal-tube-care-api-design.md) | 接口规范 |
 | [项目结构](./docs/superpowers/specs/2026-07-28-pancreapal-tube-care-project-structure.md) | 目录结构与组件设计 |
+| [Admin 内部工作台方案](./docs/superpowers/specs/2026-12-25-admin-workbench-design.md) | 医护工作台、权限、分析及多通道通知设计草案（待评审，非已实现） |
 | [AGENTS.md](./AGENTS.md) | 开发规范与约定 |
 
 ## 开发分期
