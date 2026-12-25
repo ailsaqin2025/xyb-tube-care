@@ -2012,7 +2012,8 @@ function renderTrendPage() {
     'bright_red': { label: '鲜红色', dot: '#E74C3C' },
     'turbid_pus': { label: '浑浊脓性', dot: '#C8A83C' },
     'clay_white': { label: '陶土色', dot: '#D5CFC0' },
-    'milky': { label: '乳糜', dot: '#F0E8D0' }
+    'milky': { label: '乳糜', dot: '#F0E8D0' },
+    'other': { label: '其他（待确认）', dot: '#9E9E9E' }
   };
 
   const container = document.getElementById('trend-content');
@@ -2064,7 +2065,7 @@ function renderTrendPage() {
         <span style="font-size:12px;color:var(--muted);">颜色变化：</span>
         <div class="trend-color-dots" style="margin-top:4px;">
           ${volumes.filter(v => v.color).map(v => {
-            const cm = colorMap[v.color] || colorMap['yellow_green'];
+            const cm = colorMap[v.color] || { label: '待确认', dot: '#9E9E9E' };
             return `<span class="trend-color-dot"><span class="dot" style="background:${cm.dot};"></span>${v.date.slice(5)}·${cm.label}</span>`;
           }).join('')}
         </div>
@@ -2214,8 +2215,12 @@ function renderAiReport() {
       if (overallLevel === 'good') overallLevel = 'caution';
       const colorName = colorLabel[latestColor];
       tubeDesc += ` 颜色偏${colorName}，建议持续观察颜色变化。`;
+    } else if (latestColor === 'other' || !colorLabel[latestColor]) {
+      if (tubeVerdict === 'good') tubeVerdict = 'caution';
+      if (overallLevel === 'good') overallLevel = 'caution';
+      tubeDesc += ' 颜色尚未确认，建议联系医护人员核对照片。';
     } else {
-      tubeDesc += ` 颜色正常（${colorLabel[latestColor]}），无需担心。`;
+      tubeDesc += ` 颜色记录为${colorLabel[latestColor]}，请结合其他数据咨询医护人员。`;
     }
 
     // Clarity check
