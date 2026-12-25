@@ -2742,6 +2742,10 @@ function saveRecord() {
 
   const todayIndex = historyData.findIndex(r => r.date === dateStr);
   if (todayIndex >= 0) {
+    const existing = historyData[todayIndex];
+    newRecord.tubes.push(...existing.tubes.filter(previous =>
+      !recordTubes.some(current => current.tubeId === previous.tubeId)
+    ));
     historyData[todayIndex] = newRecord;
   } else {
     historyData.unshift(newRecord);
