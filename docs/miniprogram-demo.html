@@ -1966,7 +1966,7 @@ function addTube() {
   const usedKeys = tubeGuideConfig.map(t => t.position);
   const available = TUBE_POSITIONS.find(p => !usedKeys.includes(p.key));
   if (!available) { showToast('没有更多可用位置'); return; }
-  const newId = Math.max(...tubeGuideConfig.map(t => t.id), 0) + 1;
+  const newId = Math.max(...tubeGuideConfig.map(t => t.id), ...historyData.flatMap(r => r.tubes.map(t => t.tubeId || 0)), 0) + 1;
   tubeGuideConfig.push({
     id: newId, position: available.key, completed: false
   });
