@@ -69,6 +69,7 @@ CREATE TABLE tube_care.tube_info (
   patient_id      UUID NOT NULL REFERENCES tube_care.patients(id),
   tube_type       TEXT NOT NULL,                         -- 引流管类型: 腹腔引流管/胰肠引流管/胆肠引流管
   tube_position   TEXT,                                  -- 引流管位置描述
+  position_key    TEXT CHECK (position_key IN ('right_upper', 'right_lower', 'left_upper', 'left_lower')), -- 已确认的正面解剖位置
   placement_date  DATE NOT NULL,                         -- 置管日期
   expected_removal_date DATE,                            -- 预计拔管日期
   tube_status     TEXT NOT NULL DEFAULT 'active',        -- active/removed
@@ -78,13 +79,16 @@ CREATE TABLE tube_care.tube_info (
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX uq_tube_info_active_position ON tube_care.tube_info (patient_id, position_key)
+  WHERE tube_status = 'active' AND position_key IS NOT NULL;
+
 COMMENT ON TABLE tube_care.tube_info IS '引流管信息';
 ```
 
 ### 2.3 `daily_records` — 每日记录主表（通用指标）
 
 > **设计依据**: 参照医院"肝胆胰脾外科带管出院患者管道引流日志"真实表格。
-> 一个患者可能带 1~3 根引流管，每根管指标独立记录在子表 `daily_record_tubes` 中。
+> 一个患者可配置 1~4 根在用引流管，每根管指标独立记录在子表 `daily_record_tubes` 中。新增或激活引流管时，服务端在同一患者的事务/锁内校验在用数量不超过 4，未确认位置保持 NULL，不自动映射为人体图中央；每日记录提交时校验管 ID 归属、去重并拒绝超过 4 根管的数据。
 
 ```sql
 CREATE TABLE tube_care.daily_records (

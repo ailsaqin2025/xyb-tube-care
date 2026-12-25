@@ -614,13 +614,16 @@ components:
           format: date
         tubes:
           type: array
+          minItems: 1
+          maxItems: 4
+          description: 在用引流管，最多 4 根；服务端按患者校验数量
           items:
             $ref: "#/components/schemas/TubeInfoInput"
       required: [name, surgery_date]
 
     TubeInfoInput:
       type: object
-      description: 引流管信息（对应医院表格①②③类型）
+      description: 引流管信息（每位患者最多 4 根，管型为下列 3 类）
       properties:
         tube_type:
           type: string
@@ -629,6 +632,32 @@ components:
         tube_name:
           type: string
           description: 引流管名称（如"胰肠吻合口引流管"）
+        position_key:
+          type: string
+          enum: [right_upper, right_lower, left_upper, left_lower]
+          description: 正面视角的解剖位置；患者右侧在画面左侧。仅已确认位置才填写，服务端校验同一患者在用管的位置不重复。
+
+    TubeInfoResponse:
+      type: object
+      description: 单根引流管的稳定标识及正面解剖位置
+      properties:
+        tube_id:
+          type: string
+          format: uuid
+        tube_type:
+          type: string
+          enum: [abdominal, pancreaticojejunostomy, bilioenteric]
+        tube_name:
+          type: string
+        position_key:
+          type: string
+          nullable: true
+          enum: [right_upper, right_lower, left_upper, left_lower]
+          description: 未确认时为 null，前端不绘制点位
+        tube_status:
+          type: string
+          enum: [active, removed]
+      required: [tube_id, tube_type, tube_status]
 
     PatientProfileResponse:
       allOf:
@@ -641,9 +670,12 @@ components:
                 patient_id:
                   type: string
                   format: uuid
-                tube_id:
-                  type: string
-                  format: uuid
+                tubes:
+                  type: array
+                  maxItems: 4
+                  description: 在用引流管；按列表顺序编号，用 tube_id 关联每日记录
+                  items:
+                    $ref: "#/components/schemas/TubeInfoResponse"
                 profile:
                   $ref: "#/components/schemas/PatientProfileInput"
 
@@ -682,8 +714,8 @@ components:
         tubes:
           type: array
           minItems: 1
-          maxItems: 3
-          description: 每管每日引流数据（最少1组，最多3组）
+          maxItems: 4
+          description: 每管每日引流数据（最少1组，最多4组；tube_id 必须属于该患者且不得重复）
           items:
             $ref: "#/components/schemas/DailyTubeData"
       required:
@@ -695,7 +727,7 @@ components:
 
     DailyTubeData:
       type: object
-      description: 单管每日引流数据（对应医院表格①②③）
+      description: 单管每日引流数据（编号 ①②③④）
       properties:
         tube_id:
           type: string

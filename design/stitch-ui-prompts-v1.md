@@ -201,7 +201,7 @@
 
 ### Tag / Chip
 - `mint-soft` 背景 + `mint` 文字
-- 引流管编号: ①②③ 圆标
+- 引流管编号: ①②③④ 圆标
 
 ### Form
 - 标签固定在上方
@@ -464,9 +464,9 @@ TOP ZONE:
 - Encouragement card (mint-soft bg, fixed position):
   "坚持记录本身就是很好的习惯"
 
-MULTI-TUBE STATUS CARDS (1-3 tubes, each independent card):
+MULTI-TUBE STATUS CARDS (1-4 tubes, each independent card):
 Each card:
-- Tube label ①/②/③ (small circle badge, mint bg)
+- Tube label ①/②/③/④ (small circle badge, mint bg)
 - Tube type name
 - 24h drainage volume — BIG NUMBER (32px, weight 600)
 - Fluid color: small color dot + label (6 color options)
@@ -493,7 +493,7 @@ BOTTOM: Full-width "今日记录" primary button (mint, 48px).
 [TARGET: WeChat Mini Program — Daily Record Form]
 [INHERIT: Patient Global Prompt + Shared Foundation]
 
-Daily record form. Supports 1-3 drainage tubes.
+Daily record form. Supports 1-4 drainage tubes.
 
 PAGE HEADER:
 "今日记录" title + calendar picker for date.
@@ -502,7 +502,7 @@ PATIENT INFO HEADER (collapsible, default collapsed):
 Name, diagnosis, attending doctor, surgery date, discharge date, record date.
 Toggle icon to expand/collapse.
 
-PER-TUBE SECTION (repeat 1-3 times, each labeled ①②③):
+PER-TUBE SECTION (repeat 1-4 times, each labeled ①②③④):
 - Tube type selector: 腹腔引流管 / 胰肠引流管 / 胆肠引流管
 - Tube name input (optional text field)
 - "24小时引流量" BIG number input (ml), keyboard=numeric
