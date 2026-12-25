@@ -1650,12 +1650,12 @@ function renderHistory() {
         <div class="history-card">
           <div class="tubes-summary">
             ${day.tubes.map(td => {
-              const currentTube = tubeGuideConfig.find(t => t.id === td.tubeId);
-              const label = currentTube ? getTubePositionMeta(currentTube.position)?.label : `已移除管 #${td.tubeId}`;
+              const isRemoved = !tubeGuideConfig.some(t => t.id === td.tubeId);
+              const label = `引流管 #${td.tubeId}${isRemoved ? '（已移除）' : ''}`;
               return `
               <div class="tube-line">
                 <span class="dot" style="background:${colorMap[td.color] || '#9E9E9E'}"></span>
-                <span>${label || `引流管 #${td.tubeId}`}</span>
+                <span>${label}</span>
                 <strong>${td.volume}ml</strong>
                 <span>${colorLabel[td.color] || '待确认'}</span>
                 <span class="clarity-badge ${td.isClear ? 'clarity-clear' : 'clarity-unclear'}" style="margin-left:auto;">${td.isClear ? '清澈' : '不澄清'}</span>
