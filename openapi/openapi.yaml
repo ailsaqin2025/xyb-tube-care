@@ -173,12 +173,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/TrendResponse"
 
-  # ========== 管口照片 ==========
+  # ========== 私有记录照片 ==========
   /patient/photos:
     post:
       operationId: uploadPhoto
-      tags: [管口照片]
-      summary: 上传管口照片
+      tags: [记录照片]
+      summary: 上传管口或引流液颜色照片（服务端校验记录及管路归属）
       requestBody:
         required: true
         content:
@@ -195,13 +195,26 @@ paths:
                 photo_date:
                   type: string
                   format: date
+                photo_kind:
+                  type: string
+                  enum: [site, fluid_color]
+                  description: fluid_color 时必须提供 tube_id，最多两张且对应记录颜色为 other
+                tube_id:
+                  type: string
+                  format: uuid
+                  description: fluid_color 时必填；服务端验证管/记录/患者同属一人
+              required: [photo, daily_record_id, photo_kind]
       responses:
         "200":
-          description: 成功
+          description: 成功；返回私有照片 ID，不返回永久公开链接
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoUploadResponse"
     get:
       operationId: listPhotos
-      tags: [管口照片]
-      summary: 获取照片列表
+      tags: [记录照片]
+      summary: 获取本人有权查看的照片列表
       parameters:
         - name: page
           in: query
@@ -468,6 +481,7 @@ paths:
       operationId: login
       tags: [通用]
       summary: 微信登录
+      security: []
       requestBody:
         required: true
         content:
@@ -584,6 +598,23 @@ components:
         total_pages:
           type: integer
 
+    # ===== 私有照片 =====
+    PhotoUploadResponse:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                photo_id:
+                  type: string
+                  format: uuid
+                photo_kind:
+                  type: string
+                  enum: [site, fluid_color]
+              required: [photo_id, photo_kind]
+
     # ===== 患者档案 =====
     PatientProfileInput:
       type: object
@@ -614,21 +645,58 @@ components:
           format: date
         tubes:
           type: array
+          minItems: 1
+          maxItems: 4
+          description: 在用引流管，最多 4 根；服务端按患者校验数量
           items:
             $ref: "#/components/schemas/TubeInfoInput"
       required: [name, surgery_date]
 
     TubeInfoInput:
       type: object
-      description: 引流管信息（对应医院表格①②③类型）
+      description: 引流管信息（每位患者最多 4 根，管型为下列 3 类）
       properties:
         tube_type:
           type: string
-          enum: [abdominal, pancreaticojejunostomy, bilioenteric]
+          enum: [abdominal, pancreaticojejunal, cholangiojejunal]
           description: 腹腔引流管/胰肠引流管/胆肠引流管
         tube_name:
           type: string
           description: 引流管名称（如"胰肠吻合口引流管"）
+        placement_date:
+          type: string
+          format: date
+          description: 置管日期（按机构本地日期）
+        position_key:
+          type: string
+          enum: [right_upper, right_lower, left_upper, left_lower]
+          description: 正面视角的解剖位置；患者右侧在画面左侧。仅已确认位置才填写，服务端校验同一患者在用管的位置不重复。
+      required: [tube_type, placement_date]
+
+    TubeInfoResponse:
+      type: object
+      description: 单根引流管的稳定标识及正面解剖位置
+      properties:
+        tube_id:
+          type: string
+          format: uuid
+        tube_type:
+          type: string
+          enum: [abdominal, pancreaticojejunal, cholangiojejunal]
+        tube_name:
+          type: string
+        placement_date:
+          type: string
+          format: date
+        position_key:
+          type: string
+          nullable: true
+          enum: [right_upper, right_lower, left_upper, left_lower, null]
+          description: 未确认时为 null，前端不绘制点位
+        tube_status:
+          type: string
+          enum: [active, removed]
+      required: [tube_id, tube_type, placement_date, tube_status]
 
     PatientProfileResponse:
       allOf:
@@ -641,9 +709,12 @@ components:
                 patient_id:
                   type: string
                   format: uuid
-                tube_id:
-                  type: string
-                  format: uuid
+                tubes:
+                  type: array
+                  maxItems: 4
+                  description: 在用引流管；按列表顺序编号，用 tube_id 关联每日记录
+                  items:
+                    $ref: "#/components/schemas/TubeInfoResponse"
                 profile:
                   $ref: "#/components/schemas/PatientProfileInput"
 
@@ -655,6 +726,7 @@ components:
         record_date:
           type: string
           format: date
+          description: 创建仅允许机构本地的今天或昨天；编辑须在 48 小时内，由服务端校验
         temperature:
           type: number
           minimum: 35.0
@@ -682,8 +754,8 @@ components:
         tubes:
           type: array
           minItems: 1
-          maxItems: 3
-          description: 每管每日引流数据（最少1组，最多3组）
+          maxItems: 4
+          description: 每管每日引流数据（最少1组，最多4组；tube_id 必须属于该患者且不得重复）
           items:
             $ref: "#/components/schemas/DailyTubeData"
       required:
@@ -695,7 +767,7 @@ components:
 
     DailyTubeData:
       type: object
-      description: 单管每日引流数据（对应医院表格①②③）
+      description: 单管每日引流数据（编号 ①②③④）
       properties:
         tube_id:
           type: string
@@ -910,16 +982,18 @@ components:
     FluidColor:
       type: string
       enum:
-        - clear
-        - light_yellow
+        - golden_yellow
+        - yellow_green
+        - dark_green
+        - brown
         - light_red
         - dark_red
-        - turbid_yellow
-        - turbid_green
-      description: |
-        引流液颜色
-        clear=清亮, light_yellow=淡黄, light_red=淡红,
-        dark_red=暗红, turbid_yellow=浑浊黄, turbid_green=浑浊绿
+        - bright_red
+        - turbid_pus
+        - clay_white
+        - milky
+        - other
+      description: 引流液选项由 common/enums.ts 映射中文；other 表示无法判断，不得被当作正常颜色。
 
     SiteCondition:
       type: string

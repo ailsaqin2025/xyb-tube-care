@@ -3,7 +3,7 @@
 > **版本**: v1.0
 > **日期**: 2026-07-28
 > **规范**: OpenAPI 3.0
-> **契约文件**: `openapi/openapi.yaml`
+> **契约文件**: `openapi/openapi.yaml`（该文件为接口/字段真相来源；本文示例不构成已上线接口或临床评估规则）
 
 ---
 
@@ -115,9 +115,10 @@ GET /api/v1/xxx?page=1&page_size=20
   "surgery_type": "胰十二指肠切除术",
   "hospital": "**肿瘤医院",
   "discharge_date": "2026-07-20",
-  "tube_type": "腹腔引流管",
-  "tube_position": "左上腹",
-  "placement_date": "2026-07-10"
+  "tubes": [
+    {"tube_type": "abdominal", "tube_name": "腹腔引流管", "placement_date": "2026-07-10", "position_key": "left_upper"},
+    {"tube_type": "pancreaticojejunal", "tube_name": "胰肠引流管", "placement_date": "2026-07-10", "position_key": "right_lower"}
+  ]
 }
 ```
 
@@ -127,7 +128,10 @@ GET /api/v1/xxx?page=1&page_size=20
   "code": 0,
   "data": {
     "patient_id": "uuid...",
-    "tube_id": "uuid..."
+    "tubes": [
+      {"tube_id": "uuid-1", "tube_type": "abdominal", "position_key": "left_upper", "tube_status": "active"},
+      {"tube_id": "uuid-2", "tube_type": "pancreaticojejunal", "position_key": "right_lower", "tube_status": "active"}
+    ]
   }
 }
 ```
@@ -146,12 +150,12 @@ GET /api/v1/xxx?page=1&page_size=20
 ```json
 {
   "record_date": "2026-07-28",
-  "drainage_volume": 25,
-  "fluid_color": "clear",
-  "fluid_nature": "serous",
+  "temperature": 36.5,
   "amylase_value": null,
-  "temp_morning": 36.5,
-  "temp_evening": 36.7,
+  "tubes": [
+    {"tube_id": "uuid-1", "drainage_volume": 25, "fluid_color": "golden_yellow", "is_clear": true},
+    {"tube_id": "uuid-2", "drainage_volume": 40, "fluid_color": "other", "is_clear": false}
+  ],
   "site_condition": ["normal"],
   "abdominal_pain": "none",
   "diet_status": "normal",
@@ -167,7 +171,10 @@ GET /api/v1/xxx?page=1&page_size=20
   "data": {
     "id": "uuid...",
     "record_date": "2026-07-28",
-    "drainage_volume": 25,
+    "tubes": [
+      {"tube_id": "uuid-1", "drainage_volume": 25, "fluid_color": "golden_yellow", "is_clear": true},
+      {"tube_id": "uuid-2", "drainage_volume": 40, "fluid_color": "other", "is_clear": false}
+    ],
     "dashboard_update_queued": true
   }
 }
@@ -177,7 +184,9 @@ GET /api/v1/xxx?page=1&page_size=20
 - 同一 `(patient_id, record_date)` 唯一，重复创建返回 40001
 - `recorder_role` 由服务端根据当前用户角色自动填充
 - 家属代记时 `data_confidence` 自动设为 `needs_confirmation`
-- 超出 7 天的历史记录禁止创建/编辑
+- 仅能创建今天或昨天的记录，记录创建超过 48 小时只读；不可通过修改请求绕过时间窗口
+- 记录最多包含 4 根当前在用管，各 `tube_id` 必须归属本人且不重复；记录有效期和更新权限均由服务端校验
+- `fluid_color=other` 时记录为待确认，不作正常颜色判断；保存记录后用 `POST /patient/photos` 携 `photo_kind=fluid_color`、`daily_record_id`、`tube_id` 上传私有照片（至多 2 张），失败需提示重试
 - 保存成功后入队重算首页快照
 
 #### `PUT /api/v1/patient/records/:id`
@@ -213,29 +222,20 @@ GET /api/v1/xxx?page=1&page_size=20
     "has_profile": true,
     "latest_record": {
       "record_date": "2026-07-28",
-      "drainage_volume": 25,
-      "fluid_color": "clear",
-      "fluid_color_display": "清亮",
-      "fluid_nature": "serous",
-      "fluid_nature_display": "清稀",
-      "temp_morning": 36.5,
+      "temperature": 36.5,
+      "tubes": [
+        {"tube_id": "uuid-1", "drainage_volume": 25, "fluid_color": "golden_yellow", "is_clear": true},
+        {"tube_id": "uuid-2", "drainage_volume": 40, "fluid_color": "other", "is_clear": false}
+      ],
       "site_condition": ["normal"],
       "site_condition_display": "正常"
     },
     "recent_volumes": [30, 28, 25],
     "recent_trend": "decreasing",
     "removal_assessment": {
-      "level": "green",
-      "level_display": "条件接近",
-      "criteria": [
-        {"key": "drainage_volume", "label": "引流量", "met": true, "detail": "已连续3天 < 30ml"},
-        {"key": "fluid_color", "label": "引流颜色", "met": true, "detail": "清亮"},
-        {"key": "amylase", "label": "淀粉酶", "met": false, "detail": "未检测"},
-        {"key": "infection", "label": "感染征象", "met": true, "detail": "无"},
-        {"key": "temperature", "label": "体温", "met": true, "detail": "正常"},
-        {"key": "tube_site", "label": "管口状况", "met": true, "detail": "正常"},
-        {"key": "abdominal_pain", "label": "腹痛", "met": true, "detail": "无"}
-      ]
+      "level": "insufficient_data",
+      "level_display": "仅供参考，当前无已审批的评估规则",
+      "criteria": []
     },
     "record_status": {
       "recorded_today": true,
@@ -271,10 +271,10 @@ GET /api/v1/xxx?page=1&page_size=20
   "data": {
     "days": 7,
     "volumes": [
-      {"date": "2026-07-22", "volume": 42, "color": "light_yellow"},
-      {"date": "2026-07-23", "volume": 38, "color": "clear"},
+      {"date": "2026-07-22", "volume": 42, "color": "golden_yellow"},
+      {"date": "2026-07-23", "volume": 38, "color": "golden_yellow"},
       ...
-      {"date": "2026-07-28", "volume": 25, "color": "clear"}
+      {"date": "2026-07-28", "volume": 25, "color": "golden_yellow"}
     ],
     "avg_volume": 31.5,
     "min_volume": 25,
@@ -286,18 +286,21 @@ GET /api/v1/xxx?page=1&page_size=20
 
 ---
 
-### 3.5 管口照片
+### 3.5 私有记录照片
 
 #### `POST /api/v1/patient/photos`
-上传管口照片。
+上传管口照片或“其他”引流液颜色照片。先创建每日记录，再上传照片；`other` 的照片未完成前标记待确认，不作为正常颜色参与评估。
 
 **Request:** `multipart/form-data`
-- `photo`: 图片文件
-- `daily_record_id`: 关联记录ID（可选）
-- `photo_date`: 拍摄日期
+- `photo`: 图片文件（仅支持已审批的格式、尺寸和数量）
+- `daily_record_id`: 必填，关联当天本人有权操作的记录
+- `photo_kind`: `site` 或 `fluid_color`；后者必须提供 `tube_id`，该管当日颜色必须是 `other`，最多两张
+- `photo_date`: 拍摄日期（可选）
+
+**Response:** `{ code: 0, data: { photo_id, photo_kind } }`；仅返回私有照片 ID，不返回永久公开 URL。上传时服务端核验记录、管路和患者归属，失败不应冒称记录已完整。
 
 #### `GET /api/v1/patient/photos`
-获取照片列表。
+按授权范围获取照片元数据，查看时另签短期链接；撤权后禁止继续签发。
 
 ---
 
@@ -326,16 +329,17 @@ GET /api/v1/xxx?page=1&page_size=20
         "days_with_tube": 18,
         "latest_record": {
           "record_date": "2026-07-28",
-          "drainage_volume": 25,
-          "fluid_color": "clear",
-          "fluid_color_display": "清亮",
+          "tubes": [
+            {"tube_id": "uuid-1", "drainage_volume": 25, "fluid_color": "golden_yellow", "is_clear": true},
+            {"tube_id": "uuid-2", "drainage_volume": 40, "fluid_color": "other", "is_clear": false}
+          ],
           "data_confidence": "verified"
         },
         "removal_assessment": {
-          "level": "green",
-          "level_display": "条件接近",
-          "met_criteria": 6,
-          "total_criteria": 7
+          "level": "insufficient_data",
+          "level_display": "未启用经临床审批的评估",
+          "met_criteria": 0,
+          "total_criteria": 0
         },
         "last_record_date": "2026-07-28",
         "days_since_last_record": 0,
@@ -559,15 +563,12 @@ data: [DONE]
 
 | 枚举字段 | API值 | 客户端展示 | 颜色辅助 |
 |---------|-------|-----------|---------|
-| `fluid_color.clear` | `"clear"` | 清亮 | `#E8F5E9` |
-| `fluid_color.light_yellow` | `"light_yellow"` | 淡黄 | `#FFF9C4` |
-| `fluid_color.light_red` | `"light_red"` | 淡红 | `#FFE0B2` |
-| `fluid_color.dark_red` | `"dark_red"` | 暗红 | `#EF9A9A` |
-| `fluid_color.turbid_yellow` | `"turbid_yellow"` | 浑浊黄 | `#FFCC80` |
-| `fluid_color.turbid_green` | `"turbid_green"` | 浑浊绿 | `#C8E6C9` |
+| `fluid_color` | `common/enums.ts` 的 `FluidColor` 11 个键（含 `other`） | 使用共享中文映射，`other` 表示待确认 | 使用共享颜色映射 |
+| `tube_type` | `abdominal` / `pancreaticojejunal` / `cholangiojejunal` | 使用共享类型映射 | — |
+| `data_confidence` | `verified` / `needs_confirmation` | 已核实 / 待确认 | — |
 | `removal_level.green` | `"green"` | 条件接近 | `#4CAF50` |
 | `removal_level.yellow` | `"yellow"` | 需观察 | `#FFC107` |
 | `removal_level.red` | `"red"` | 不建议 | `#F44336` |
 | `removal_level.insufficient_data` | `"insufficient_data"` | 数据不足 | `#9E9E9E` |
 
-所有枚举值映射表统一维护在 `common/enums.ts` 中，前后端共用。
+所有枚举值映射表统一维护在 `common/enums.ts` 中，前后端共用；`insufficient_data` 仅表示评估数据不足，不是记录自身的 `data_confidence`。

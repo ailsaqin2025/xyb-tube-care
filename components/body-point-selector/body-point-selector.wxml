@@ -1,0 +1,30 @@
+<view class="bps-container">
+  <view class="bps-stage" style="padding-bottom: {{imageHeightPercent}}%;">
+    <image class="bps-image" src="{{imageSrc}}" mode="scaleToFill" aria-label="正面人体引流管位置示意图" />
+    <block wx:for="{{zoneStates}}" wx:key="id">
+      <view class="bps-callout" style="left: {{item.labelX}}%; top: {{item.y}}%;">{{item.label}}</view>
+      <view class="bps-line" style="left: {{item.lineX}}%; top: {{item.y}}%; width: {{item.lineWidth}}%;"></view>
+    </block>
+    <view
+      wx:for="{{zoneStates}}"
+      wx:key="id"
+      class="bps-hit"
+      style="left: {{item.x}}%; top: {{item.y}}%;"
+      data-id="{{item.id}}"
+      bind:tap="onZoneTap"
+      aria-label="{{item.label}}，{{item.statusText}}"
+    >
+      <view class="bps-dot bps-{{item.status}} {{item.selected ? 'bps-selected' : ''}} {{item.disabled ? 'bps-disabled' : ''}}">
+        <text wx:if="{{showNumbers}}">{{index + 1}}</text>
+      </view>
+    </view>
+  </view>
+  <view class="bps-list" wx:if="{{showLabels}}">
+    <view wx:for="{{zoneStates}}" wx:key="id" class="bps-row">
+      <text class="bps-row-number bps-{{item.status}}">{{index + 1}}</text>
+      <text class="bps-row-label">{{item.label}}</text>
+      <text class="bps-row-status">{{item.statusText}}</text>
+      <view class="bps-row-action" data-id="{{item.id}}" bind:tap="onZoneTap" aria-label="选择{{item.label}}">去记录</view>
+    </view>
+  </view>
+</view>

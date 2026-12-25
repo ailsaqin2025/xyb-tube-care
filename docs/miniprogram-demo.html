@@ -957,30 +957,39 @@ body {
 .guide-section-header .section-title { font-size: 15px; font-weight: 700; color: var(--ink); }
 .guide-section-header .section-subtitle { font-size: 11px; color: var(--muted); }
 .guide-image-wrap {
-  position: relative; width: 100%; max-width: 360px; margin: 0 auto 10px;
+  position: relative; width: 100%; max-width: 360px; aspect-ratio: 920 / 780; margin: 0 auto 10px;
   border-radius: var(--radius-16); overflow: hidden;
   background: var(--surface); box-shadow: var(--shadow-sm);
   border: 1px solid var(--border);
 }
 .guide-image-wrap img {
-  display: block; width: 100%; height: auto; object-fit: contain;
+  display: block; width: 100%; height: 100%; object-fit: fill;
 }
 .guide-hotspot {
-  position: absolute; width: 40px; height: 40px;
-  transform: translate(-50%, -50%); border-radius: 50%;
+  position: absolute; width: 44px; height: 44px;
+  transform: translate(-50%, -50%); z-index: 10;
   display: flex; align-items: center; justify-content: center;
-  cursor: pointer; transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-  font-size: 18px; font-weight: 700; color: #fff; line-height: 1;
-  border: 2px solid rgba(255,255,255,0.95);
-  z-index: 10; user-select: none;
+  cursor: pointer; user-select: none;
+  background: transparent; border: 0; padding: 0;
 }
-.guide-hotspot.pending { background: var(--danger); animation: pulse-red 1.6s infinite; }
-.guide-hotspot.completed { background: var(--accent); animation: none; }
-.guide-hotspot.disabled { opacity: 0.4; pointer-events: none; }
-@keyframes pulse-red {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(194,70,61,0.45); }
-  50% { box-shadow: 0 0 0 10px rgba(194,70,61,0); }
+.guide-hotspot-dot {
+  width: 22px; height: 22px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+  font-size: 12px; font-weight: 700; color: #fff;
+  border: 2px solid #fff;
+}
+.guide-hotspot.pending .guide-hotspot-dot { background: var(--danger); }
+.guide-hotspot.completed .guide-hotspot-dot { background: var(--accent); }
+.guide-hotspot.abnormal .guide-hotspot-dot { background: var(--caution); }
+.guide-callout {
+  position: absolute; width: 27%; transform: translateY(-50%);
+  text-align: center; font-size: 10px; color: var(--ink-secondary);
+  pointer-events: none;
+}
+.guide-connector {
+  position: absolute; border-top: 1px dashed var(--ink-tertiary);
+  pointer-events: none;
 }
 .guide-progress {
   font-size: 12px; color: var(--muted); margin-bottom: 8px;
@@ -1011,6 +1020,7 @@ body {
 }
 .guide-tube-num { background: var(--danger); }
 .guide-tube-num.completed { background: var(--accent); }
+.guide-tube-num.abnormal { background: var(--caution); }
 .guide-tube-info { flex: 1; }
 .guide-tube-name { font-size: 13px; font-weight: 600; color: var(--ink); }
 .guide-tube-status { font-size: 11px; color: var(--muted); }
@@ -1118,7 +1128,7 @@ body {
             <span id="guide-progress-text">0/0</span>
           </div>
           <div class="guide-image-wrap" id="guide-image-wrap">
-            <img src="tube-guide-illustration.png" alt="引流管位置示意图" id="guide-body-image">
+            <img src="tube-guide-clean.png" alt="正面人体引流管位置示意图" id="guide-body-image">
             <!-- Hotspots injected by JS -->
           </div>
           <div class="guide-tube-list" id="guide-tube-list">
@@ -1281,92 +1291,13 @@ body {
 
         <div class="section-divider"></div>
 
-        <!-- Tube ① Section -->
-        <div class="form-group-title">
-          <span class="num">①</span> <span id="form-tube-label-1">左上腹引流管</span>
-        </div>
-        <div class="form-field">
-          <label>24h 引流量 <span style="color:var(--accent);">*</span></label>
-          <input type="number" placeholder="请输入引流量（ml）" value="120" style="font-size:24px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;">
-        </div>
-        <div class="form-field">
-          <label>引流液颜色 <span style="color:var(--accent);">*</span></label>
-          <div class="color-selector" id="color-picker-1">
-            <div class="color-option selected" style="background:#F0D060;" data-color="golden_yellow" title="金黄色"></div>
-            <div class="color-option" style="background:#C8D040;" data-color="yellow_green" title="黄绿色"></div>
-            <div class="color-option" style="background:#5B8C3E;" data-color="dark_green" title="墨绿色"></div>
-            <div class="color-option" style="background:#8B6914;" data-color="brown" title="褐色"></div>
-            <div class="color-option" style="background:#E74C3C;" data-color="bright_red" title="鲜红色"></div>
-            <div class="color-option" style="background:#B23B2B;" data-color="dark_red" title="暗红色"></div>
-            <div class="color-option" style="background:#F0E8D0;" data-color="milky" title="乳糜"></div>
-            <span class="color-other-chip" data-color="other" title="其他（拍照上传）">📷 其他</span>
-          </div>
-          <div class="other-photo-area hidden" id="other-photo-picker-1">
-            <span class="other-photo-label">📷 无法判断颜色？请拍摄引流液照片</span>
-            <div class="other-photo-upload" id="other-photo-upload-1">
-              <div class="photo-upload-btn" onclick="triggerOtherPhotoUpload(1)" style="width:60px;height:60px;">
-                <span class="photo-icon">📷</span>
-                <span class="photo-text">拍照</span>
-              </div>
-            </div>
-            <input type="file" id="other-photo-input-1" accept="image/*" capture="environment" style="display:none;" onchange="handleOtherPhotoSelect(event, 1)">
-          </div>
-        </div>
-        <div class="form-field">
-          <label>是否清澈 <span style="color:var(--accent);">*</span></label>
-          <div class="toggle-group" id="clear-toggle-1">
-            <button class="toggle-btn active" data-clear="true">清澈</button>
-            <button class="toggle-btn" data-clear="false">不澄清</button>
-          </div>
-        </div>
-
-        <div class="section-divider"></div>
-
-        <!-- Tube ② Section -->
-        <div class="form-group-title">
-          <span class="num">②</span> <span id="form-tube-label-2">右下腹引流管</span>
-        </div>
-        <div class="form-field">
-          <label>24h 引流量 <span style="color:var(--accent);">*</span></label>
-          <input type="number" placeholder="请输入引流量（ml）" value="45" style="font-size:24px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;">
-        </div>
-        <div class="form-field">
-          <label>引流液颜色 <span style="color:var(--accent);">*</span></label>
-          <div class="color-selector" id="color-picker-2">
-            <div class="color-option selected" style="background:#C8D040;" data-color="yellow_green" title="黄绿色"></div>
-            <div class="color-option" style="background:#5B8C3E;" data-color="dark_green" title="墨绿色"></div>
-            <div class="color-option" style="background:#8B6914;" data-color="brown" title="褐色"></div>
-            <div class="color-option" style="background:#E74C3C;" data-color="bright_red" title="鲜红色"></div>
-            <div class="color-option" style="background:#B23B2B;" data-color="dark_red" title="暗红色"></div>
-            <div class="color-option" style="background:#F0D060;" data-color="golden_yellow" title="金黄色"></div>
-            <div class="color-option" style="background:#F0E8D0;" data-color="milky" title="乳糜"></div>
-            <span class="color-other-chip" data-color="other" title="其他（拍照上传）">📷 其他</span>
-          </div>
-          <div class="other-photo-area hidden" id="other-photo-picker-2">
-            <span class="other-photo-label">📷 无法判断颜色？请拍摄引流液照片</span>
-            <div class="other-photo-upload" id="other-photo-upload-2">
-              <div class="photo-upload-btn" onclick="triggerOtherPhotoUpload(2)" style="width:60px;height:60px;">
-                <span class="photo-icon">📷</span>
-                <span class="photo-text">拍照</span>
-              </div>
-            </div>
-            <input type="file" id="other-photo-input-2" accept="image/*" capture="environment" style="display:none;" onchange="handleOtherPhotoSelect(event, 2)">
-          </div>
-        </div>
-        <div class="form-field">
-          <label>是否清澈 <span style="color:var(--accent);">*</span></label>
-          <div class="toggle-group" id="clear-toggle-2">
-            <button class="toggle-btn active" data-clear="true">清澈</button>
-            <button class="toggle-btn" data-clear="false">不澄清</button>
-          </div>
-        </div>
-
+        <div id="form-tube-sections"></div>
         <div class="section-divider"></div>
         <div class="section-title">通用指标</div>
 
         <div class="form-field">
           <label>体温 (℃) <span style="color:var(--accent);">*</span></label>
-          <input type="number" step="0.1" placeholder="36.X" value="36.5" style="font-size:24px;font-weight:600;text-align:center;">
+          <input type="number" step="0.1" id="form-temperature" placeholder="36.X" value="36.5" style="font-size:24px;font-weight:600;text-align:center;">
         </div>
         <div class="form-field">
           <label>管口状况 <span style="color:var(--accent);">*</span></label>
@@ -1390,7 +1321,7 @@ body {
         </div>
         <div class="form-field">
           <label>腹痛程度 <span style="color:var(--accent);">*</span></label>
-          <select>
+          <select id="form-abdominal-pain">
             <option selected>无</option>
             <option>轻微</option>
             <option>中度</option>
@@ -1399,7 +1330,7 @@ body {
         </div>
         <div class="form-field">
           <label>进食情况</label>
-          <select>
+          <select id="form-diet">
             <option selected>正常</option>
             <option>比平时少</option>
             <option>明显减少</option>
@@ -1407,7 +1338,7 @@ body {
         </div>
         <div class="form-field">
           <label>排便情况</label>
-          <select>
+          <select id="form-bowel">
             <option selected>正常</option>
             <option>便秘</option>
             <option>腹泻</option>
@@ -1547,10 +1478,10 @@ const patient = {
 
 // 引流管位置枚举（用于 UI 展示与人体图定位）
 const TUBE_POSITIONS = [
-  { key: 'right_upper', label: '右上腹引流管', x: 60, y: 45 },
-  { key: 'right_lower', label: '右下腹引流管', x: 58, y: 58 },
-  { key: 'left_upper', label: '左上腹引流管', x: 42, y: 48 },
-  { key: 'left_lower', label: '左下腹引流管', x: 38, y: 45 }
+  { key: 'right_upper', label: '右上腹引流管', x: 42.1, y: 41.8 },
+  { key: 'right_lower', label: '右下腹引流管', x: 41.4, y: 60.2 },
+  { key: 'left_upper', label: '左上腹引流管', x: 57.9, y: 41.8 },
+  { key: 'left_lower', label: '左下腹引流管', x: 58.6, y: 60.2 }
 ];
 
 const tubes = [
@@ -1587,7 +1518,7 @@ const colorMap = {
 const colorLabel = {
   golden_yellow: '金黄色', yellow_green: '黄绿色', dark_green: '墨绿色', brown: '褐色',
   light_red: '淡红色', dark_red: '暗红色', bright_red: '鲜红色',
-  turbid_pus: '浑浊脓性', clay_white: '陶土色', milky: '乳糜'
+  turbid_pus: '浑浊脓性', clay_white: '陶土色', milky: '乳糜', other: '其他（照片）'
 };
 
 // ===== Tube Guide Config (Patient Self-Maintained) =====
@@ -1601,7 +1532,7 @@ let selectedTubeIdForGuide = null;
 
 // 根据位置 key 获取展示文案与人体图坐标
 function getTubePositionMeta(positionKey) {
-  return TUBE_POSITIONS.find(p => p.key === positionKey) || { label: '未知位置', x: 50, y: 50 };
+  return TUBE_POSITIONS.find(p => p.key === positionKey);
 }
 
 // ===== Init =====
@@ -1710,22 +1641,26 @@ function renderHistory() {
   container.innerHTML = historyData.map(day => {
     const d = new Date(day.date);
     const dateStr = `${d.getMonth()+1}月${d.getDate()}日`;
+    const removedCount = day.tubes.filter(td => !tubeGuideConfig.some(t => t.id === td.tubeId)).length;
     return `
       <div class="history-group">
         <div class="history-date-header">
-          ${dateStr} <span class="tube-count">${day.tubes.length}根管</span>
+          ${dateStr} <span class="tube-count">${day.tubes.length} 条记录${removedCount ? `（含 ${removedCount} 根已移除）` : ''}</span>
         </div>
         <div class="history-card">
           <div class="tubes-summary">
-            ${day.tubes.map((td, i) => `
+            ${day.tubes.map(td => {
+              const isRemoved = !tubeGuideConfig.some(t => t.id === td.tubeId);
+              const label = `引流管 #${td.tubeId}${isRemoved ? '（已移除）' : ''}`;
+              return `
               <div class="tube-line">
-                <span class="dot" style="background:${colorMap[td.color]}"></span>
-                <span>${['①','②','③'][i]}</span>
+                <span class="dot" style="background:${colorMap[td.color] || '#9E9E9E'}"></span>
+                <span>${label}</span>
                 <strong>${td.volume}ml</strong>
-                <span>${colorLabel[td.color]}</span>
+                <span>${colorLabel[td.color] || '待确认'}</span>
                 <span class="clarity-badge ${td.isClear ? 'clarity-clear' : 'clarity-unclear'}" style="margin-left:auto;">${td.isClear ? '清澈' : '不澄清'}</span>
-              </div>
-            `).join('')}
+              </div>`;
+            }).join('')}
           </div>
           <div class="row-bottom">
             <span class="temp">🌡 ${day.temp}℃</span>
@@ -1739,9 +1674,9 @@ function renderHistory() {
 function renderProfile() {
   const guideTubeLabels = tubeGuideConfig.map((t, i) => {
     const meta = getTubePositionMeta(t.position);
-    return `<span class="tube-tag">${['①','②','③','④'][i]} ${meta.label}</span>`;
+    return meta ? `<span class="tube-tag">${['①','②','③','④'][i]} ${meta.label}</span>` : '';
   }).join('');
-  const fallbackLabels = tubes.map((t, i) => `<span class="tube-tag">${['①','②','③'][i]} ${t.label}</span>`).join('');
+  const fallbackLabels = tubes.map((t, i) => `<span class="tube-tag">${['①','②','③','④'][i]} ${t.label}</span>`).join('');
   document.getElementById('profile-info').innerHTML = `
     <div class="info-row"><span class="info-label">姓名</span><span class="info-value">${patient.name}</span></div>
     <div class="info-row"><span class="info-label">诊断</span><span class="info-value">${patient.diagnosis}</span></div>
@@ -1894,16 +1829,32 @@ function renderTubeGuide() {
   if (section) section.classList.remove('hidden');
 
   // Render hotspots
-  wrap.querySelectorAll('.guide-hotspot').forEach(el => el.remove());
+  wrap.querySelectorAll('.guide-hotspot, .guide-callout, .guide-connector').forEach(el => el.remove());
   tubeGuideConfig.forEach((t, i) => {
     const meta = getTubePositionMeta(t.position);
+    if (!meta) return;
     const num = (i + 1).toString();
-    const dot = document.createElement('div');
-    dot.className = `guide-hotspot ${t.completed ? 'completed' : 'pending'}`;
+    const status = t.status === 'abnormal' ? 'abnormal' : t.completed ? 'completed' : 'pending';
+    const callout = document.createElement('span');
+    callout.className = 'guide-callout';
+    callout.style.left = (meta.x < 50 ? 0 : 73) + '%';
+    callout.style.top = meta.y + '%';
+    callout.textContent = meta.label;
+    wrap.appendChild(callout);
+    const line = document.createElement('span');
+    line.className = 'guide-connector';
+    line.style.left = (meta.x < 50 ? 27 : meta.x) + '%';
+    line.style.top = meta.y + '%';
+    line.style.width = (meta.x < 50 ? meta.x - 27 : 73 - meta.x) + '%';
+    wrap.appendChild(line);
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = `guide-hotspot ${status}`;
     dot.style.left = meta.x + '%';
     dot.style.top = meta.y + '%';
-    dot.textContent = num;
+    dot.innerHTML = `<span class="guide-hotspot-dot">${num}</span>`;
     dot.title = meta.label;
+    dot.setAttribute('aria-label', `${num} ${meta.label}，${status === 'completed' ? '已记录' : status === 'abnormal' ? '需关注' : '待记录'}`);
     dot.onclick = () => selectTubeFromGuide(t.id);
     wrap.appendChild(dot);
   });
@@ -1911,12 +1862,14 @@ function renderTubeGuide() {
   // Render list
   list.innerHTML = tubeGuideConfig.map((t, i) => {
     const meta = getTubePositionMeta(t.position);
+    if (!meta) return '';
+    const status = t.status === 'abnormal' ? 'abnormal' : t.completed ? 'completed' : 'pending';
     return `
     <div class="guide-tube-item">
-      <span class="guide-tube-num ${t.completed ? 'completed' : ''}">${i + 1}</span>
+      <span class="guide-tube-num ${status}">${i + 1}</span>
       <div class="guide-tube-info">
         <div class="guide-tube-name">${meta.label}</div>
-        <div class="guide-tube-status">${t.completed ? '今日已记录 ✓' : '待记录 - 点击图中红点完成填写'}</div>
+        <div class="guide-tube-status">${status === 'abnormal' ? '需关注 - 建议联系医护人员' : status === 'completed' ? '今日已记录 ✓' : '待记录 - 点击图中红点完成填写'}</div>
       </div>
       <button class="guide-tube-action ${t.completed ? 'completed' : ''}" onclick="selectTubeFromGuide(${t.id})">
         ${t.completed ? '已记录' : '去记录'}
@@ -1988,7 +1941,7 @@ function openTubeManagement() {
   }
 
   // Add button
-  const canAdd = tubeGuideConfig.length < 4 && tubeGuideConfig.length < TUBE_POSITIONS.length;
+  const canAdd = tubeGuideConfig.length < TUBE_POSITIONS.length;
   body.innerHTML += canAdd
     ? `<div class="tube-mgmt-add" onclick="addTube()">+ 新增引流管（${tubeGuideConfig.length}/${TUBE_POSITIONS.length}）</div>`
     : `<div class="tube-mgmt-empty" style="margin-top:8px;">已达位置上限</div>`;
@@ -2017,7 +1970,7 @@ function addTube() {
   const usedKeys = tubeGuideConfig.map(t => t.position);
   const available = TUBE_POSITIONS.find(p => !usedKeys.includes(p.key));
   if (!available) { showToast('没有更多可用位置'); return; }
-  const newId = Math.max(...tubeGuideConfig.map(t => t.id), 0) + 1;
+  const newId = Math.max(...tubeGuideConfig.map(t => t.id), ...historyData.flatMap(r => r.tubes.map(t => t.tubeId || 0)), 0) + 1;
   tubeGuideConfig.push({
     id: newId, position: available.key, completed: false
   });
@@ -2043,7 +1996,7 @@ function openCautionDetail() {
   if (!latest) return;
   let msg = '⚠️ 需要关注的事项：\n\n';
   latest.tubes.forEach((t, i) => {
-    if (!t.isClear) msg += `• 引流管${['一','二','三'][i]}：引流液不澄清\n`;
+    if (!t.isClear) msg += `• 引流管${['一','二','三','四'][i]}：引流液不澄清\n`;
   });
   if (latest.temp > 37.5) msg += `• 体温偏高：${latest.temp}℃\n`;
   if (latest.tubeSite && !latest.tubeSite.includes('normal')) msg += `• 管口状况：${latest.tubeSite.join('、')}\n`;
@@ -2063,18 +2016,20 @@ function renderTrendPage() {
     'bright_red': { label: '鲜红色', dot: '#E74C3C' },
     'turbid_pus': { label: '浑浊脓性', dot: '#C8A83C' },
     'clay_white': { label: '陶土色', dot: '#D5CFC0' },
-    'milky': { label: '乳糜', dot: '#F0E8D0' }
+    'milky': { label: '乳糜', dot: '#F0E8D0' },
+    'other': { label: '其他（待确认）', dot: '#9E9E9E' }
   };
 
   const container = document.getElementById('trend-content');
   let html = '';
 
-  tubes.forEach((tube, ti) => {
+  tubeGuideConfig.forEach((tube, ti) => {
     const meta = getTubePositionMeta(tube.position);
     const volumes = historyData.map(r => {
       const t = r.tubes.find(t => t.tubeId === tube.id);
-      return { date: r.date, volume: t ? t.volume : 0, color: t ? t.color : null };
-    }).reverse();
+      return t ? { date: r.date, volume: t.volume, color: t.color } : null;
+    }).filter(Boolean).reverse();
+    if (!volumes.length || !meta) return;
     const maxV = Math.max(...volumes.map(v => v.volume), 1);
 
     const avgV = Math.round(volumes.reduce((s, v) => s + v.volume, 0) / volumes.length);
@@ -2114,7 +2069,7 @@ function renderTrendPage() {
         <span style="font-size:12px;color:var(--muted);">颜色变化：</span>
         <div class="trend-color-dots" style="margin-top:4px;">
           ${volumes.filter(v => v.color).map(v => {
-            const cm = colorMap[v.color] || colorMap['yellow_green'];
+            const cm = colorMap[v.color] || { label: '待确认', dot: '#9E9E9E' };
             return `<span class="trend-color-dot"><span class="dot" style="background:${cm.dot};"></span>${v.date.slice(5)}·${cm.label}</span>`;
           }).join('')}
         </div>
@@ -2193,7 +2148,7 @@ function renderAiReport() {
   const signals = []; // { level: 'caution'|'warn', text: string }
   const tubeAnalyses = [];
 
-  tubes.forEach(tube => {
+  tubeGuideConfig.forEach(tube => {
     const meta = getTubePositionMeta(tube.position);
     const td = latest.tubes.find(t => t.tubeId === tube.id);
     if (!td) return;
@@ -2264,8 +2219,12 @@ function renderAiReport() {
       if (overallLevel === 'good') overallLevel = 'caution';
       const colorName = colorLabel[latestColor];
       tubeDesc += ` 颜色偏${colorName}，建议持续观察颜色变化。`;
+    } else if (latestColor === 'other' || !colorLabel[latestColor]) {
+      if (tubeVerdict === 'good') tubeVerdict = 'caution';
+      if (overallLevel === 'good') overallLevel = 'caution';
+      tubeDesc += ' 颜色尚未确认，建议联系医护人员核对照片。';
     } else {
-      tubeDesc += ` 颜色正常（${colorLabel[latestColor]}），无需担心。`;
+      tubeDesc += ` 颜色记录为${colorLabel[latestColor]}，请结合其他数据咨询医护人员。`;
     }
 
     // Clarity check
@@ -2432,12 +2391,44 @@ function showRecordForm() {
   // 重置照片
   clearPhotos();
 
-  // 同步表单中的引流管位置标签（按 tubeGuideConfig 顺序）
-  tubeGuideConfig.forEach((t, i) => {
-    const meta = getTubePositionMeta(t.position);
-    const labelEl = document.getElementById(`form-tube-label-${i + 1}`);
-    if (labelEl) labelEl.textContent = meta.label;
-  });
+  const sections = document.getElementById('form-tube-sections');
+  sections.innerHTML = tubeGuideConfig.map((tube, i) => {
+    const meta = getTubePositionMeta(tube.position);
+    if (!meta) return '';
+    const colors = Object.keys(colorLabel).filter(key => key !== 'other');
+    return `
+      <div class="form-group-title" id="tube-form-${tube.id}"><span class="num">${['①','②','③','④'][i]}</span> ${meta.label}</div>
+      <div class="form-field">
+        <label>24h 引流量 <span style="color:var(--accent);">*</span></label>
+        <input type="number" min="0" max="5000" data-tube-id="${tube.id}" placeholder="请输入引流量（ml）" style="font-size:24px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;">
+      </div>
+      <div class="form-field">
+        <label>引流液颜色 <span style="color:var(--accent);">*</span></label>
+        <div class="color-selector" id="color-picker-${tube.id}">
+          ${colors.map((key) => `<div class="color-option" style="background:${colorMap[key]};" data-color="${key}" title="${colorLabel[key]}"></div>`).join('')}
+          <span class="color-other-chip" data-color="other" title="其他（拍照上传）">📷 其他</span>
+        </div>
+        <div class="other-photo-area hidden" id="other-photo-picker-${tube.id}">
+          <span class="other-photo-label">📷 无法判断颜色？请拍摄引流液照片</span>
+          <div class="other-photo-upload" id="other-photo-upload-${tube.id}">
+            <div class="photo-upload-btn" onclick="triggerOtherPhotoUpload(${tube.id})" style="width:60px;height:60px;">📷 拍照</div>
+          </div>
+          <input type="file" id="other-photo-input-${tube.id}" accept="image/*" capture="environment" style="display:none;" onchange="handleOtherPhotoSelect(event, ${tube.id})">
+        </div>
+      </div>
+      <div class="form-field">
+        <label>是否清澈 <span style="color:var(--accent);">*</span></label>
+        <div class="toggle-group" id="clear-toggle-${tube.id}">
+          <button class="toggle-btn" data-clear="true">清澈</button>
+          <button class="toggle-btn" data-clear="false">不澄清</button>
+        </div>
+      </div><div class="section-divider"></div>`;
+  }).join('');
+  setupColorPickers();
+  setupClearToggles();
+  if (selectedTubeIdForGuide != null) {
+    document.getElementById(`tube-form-${selectedTubeIdForGuide}`)?.scrollIntoView({ block: 'center' });
+  }
 }
 
 function hideRecordForm() {
@@ -2447,6 +2438,7 @@ function hideRecordForm() {
   document.getElementById('tab-home').classList.add('active');
   // 恢复底部菜单栏
   document.getElementById('tab-bar').style.display = 'flex';
+  selectedTubeIdForGuide = null;
 }
 
 function togglePatientInfo() {
@@ -2546,7 +2538,7 @@ function clearOtherPhotos(tubeNum) {
     }
   } else {
     Object.keys(otherColorPhotos).forEach(k => delete otherColorPhotos[k]);
-    [1, 2].forEach(n => {
+    tubeGuideConfig.forEach(({ id: n }) => {
       const area = document.getElementById('other-photo-upload-' + n);
       if (area) {
         area.innerHTML = `<div class="photo-upload-btn" onclick="triggerOtherPhotoUpload(${n})" style="width:60px;height:60px;"><span class="photo-icon">📷</span><span class="photo-text">拍照</span></div>`;
@@ -2711,74 +2703,74 @@ function setupClearToggles() {
 }
 
 function saveRecord() {
-  // Read form data
   const form = document.getElementById('page-record');
-  const inputs = form.querySelectorAll('input[type="number"]');
-  const selects = form.querySelectorAll('select');
-
-  // Tube 1 data
-  const tube1Volume = parseInt(inputs[0]?.value) || 0;
-  const tube1Color = document.querySelector('#color-picker-1 .color-option.selected')?.dataset?.color || 'yellow_green';
-  const tube1Clear = document.querySelector('#clear-toggle-1 .toggle-btn.active')?.dataset?.clear === 'true';
-
-  // Tube 2 data
-  const tube2Volume = parseInt(inputs[1]?.value) || 0;
-  const tube2Color = document.querySelector('#color-picker-2 .color-option.selected')?.dataset?.color || 'golden_yellow';
-  const tube2Clear = document.querySelector('#clear-toggle-2 .toggle-btn.active')?.dataset?.clear === 'true';
-
-  // General data
-  const temp = parseFloat(inputs[2]?.value) || 36.5;
+  if (tubeGuideConfig.length < 1 || tubeGuideConfig.length > 4) {
+    showToast('请先设置 1–4 根引流管');
+    return;
+  }
+  const recordTubes = [];
+  for (const tube of tubeGuideConfig) {
+    const volumeField = form.querySelector(`input[data-tube-id="${tube.id}"]`);
+    const volume = Number(volumeField?.value);
+    const color = document.querySelector(`#color-picker-${tube.id} .color-option.selected, #color-picker-${tube.id} .color-other-chip.selected`)?.dataset?.color;
+    const clear = document.querySelector(`#clear-toggle-${tube.id} .toggle-btn.active`)?.dataset?.clear;
+    if (!volumeField?.value.trim() || !Number.isInteger(volume) || volume < 0 || volume > 5000 || !color || clear == null) {
+      showToast(`请完整填写${getTubePositionMeta(tube.position)?.label || '引流管'}的数据`);
+      return;
+    }
+    if (color === 'other' && !(otherColorPhotos[tube.id] || []).length) {
+      showToast('选择其他颜色时请上传照片');
+      return;
+    }
+    recordTubes.push({
+      tubeId: tube.id, volume, color, isClear: clear === 'true',
+      otherPhotos: [...(otherColorPhotos[tube.id] || [])]
+    });
+  }
+  const tempField = form.querySelector('#form-temperature');
+  const temp = Number(tempField.value);
+  if (!tempField.value.trim() || !Number.isFinite(temp) || temp < 35 || temp > 42) {
+    showToast('请输入有效体温');
+    return;
+  }
   const siteChips = [];
   document.querySelectorAll('#site-checks .site-chip.selected').forEach(c => siteChips.push(c.dataset.site));
-  const abdominalPain = selects[3]?.value || '无';
-  const diet = selects[4]?.value || '正常';
-  const bowel = selects[5]?.value || '正常';
+  const abdominalPain = form.querySelector('#form-abdominal-pain').value;
+  const diet = form.querySelector('#form-diet').value;
+  const bowel = form.querySelector('#form-bowel').value;
 
-  // Create new record
   const now = new Date();
   const dateStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   const newRecord = {
     date: dateStr,
-    tubes: [
-      { name: '腹腔引流管', volume: tube1Volume, color: tube1Color, isClear: tube1Clear, otherPhotos: otherColorPhotos[1] || [] },
-      { name: '胆肠引流管', volume: tube2Volume, color: tube2Color, isClear: tube2Clear, otherPhotos: otherColorPhotos[2] || [] }
-    ],
-    temp: temp,
-    tubeSite: siteChips.length > 0 ? siteChips : ['normal'],
-    abdominalPain: abdominalPain,
-    diet: diet,
-    bowel: bowel,
+    tubes: recordTubes,
+    temp, tubeSite: siteChips.length > 0 ? siteChips : ['normal'],
+    abdominalPain, diet, bowel,
     photos: [...selectedPhotos]
   };
 
-  // Check if today's record already exists
   const todayIndex = historyData.findIndex(r => r.date === dateStr);
   if (todayIndex >= 0) {
+    const existing = historyData[todayIndex];
+    newRecord.tubes.push(...existing.tubes.filter(previous =>
+      !recordTubes.some(current => current.tubeId === previous.tubeId)
+    ));
     historyData[todayIndex] = newRecord;
   } else {
     historyData.unshift(newRecord);
-    // Sort by date descending
     historyData.sort((a, b) => b.date.localeCompare(a.date));
   }
 
-  // Re-render all views
+  tubeGuideConfig.forEach(t => { t.completed = true; });
+  selectedTubeIdForGuide = null;
+  guideCompleted = false;
+  renderTubeGuide();
   renderTubeCards();
   renderHistory();
   renderTrendPage();
   renderProfile();
+  updateStatus();
 
-  // Mark selected guide tube as completed
-  if (selectedTubeIdForGuide) {
-    const tube = tubeGuideConfig.find(t => t.id === selectedTubeIdForGuide);
-    if (tube) tube.completed = true;
-    selectedTubeIdForGuide = null;
-    renderTubeGuide();
-    // If all completed, allow entering home
-    const allDone = tubeGuideConfig.every(t => t.completed);
-    if (allDone) guideCompleted = true;
-  }
-
-  // Show toast
   const toast = document.getElementById('toast');
   toast.textContent = '✅ 记录保存成功';
   toast.classList.add('show');
