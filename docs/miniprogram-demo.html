@@ -2395,7 +2395,7 @@ function showRecordForm() {
   sections.innerHTML = tubeGuideConfig.map((tube, i) => {
     const meta = getTubePositionMeta(tube.position);
     if (!meta) return '';
-    const colors = ['golden_yellow', 'yellow_green', 'dark_green', 'brown', 'bright_red', 'dark_red', 'milky'];
+    const colors = Object.keys(colorLabel).filter(key => key !== 'other');
     return `
       <div class="form-group-title" id="tube-form-${tube.id}"><span class="num">${['①','②','③','④'][i]}</span> ${meta.label}</div>
       <div class="form-field">

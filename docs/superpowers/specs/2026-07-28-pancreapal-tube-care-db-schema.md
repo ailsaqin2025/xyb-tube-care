@@ -67,7 +67,7 @@ COMMENT ON TABLE tube_care.patients IS '患者基本信息';
 CREATE TABLE tube_care.tube_info (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   patient_id      UUID NOT NULL REFERENCES tube_care.patients(id),
-  tube_type       TEXT NOT NULL,                         -- 引流管类型: 腹腔引流管/胰肠引流管/胆肠引流管
+  tube_type       TEXT NOT NULL CHECK (tube_type IN ('abdominal', 'pancreaticojejunal', 'cholangiojejunal')), -- common/enums.ts 的 TubeType
   tube_position   TEXT,                                  -- 引流管位置描述
   position_key    TEXT CHECK (position_key IN ('right_upper', 'right_lower', 'left_upper', 'left_lower')), -- 已确认的正面解剖位置
   placement_date  DATE NOT NULL,                         -- 置管日期
@@ -82,6 +82,7 @@ CREATE TABLE tube_care.tube_info (
 CREATE UNIQUE INDEX uq_tube_info_active_position ON tube_care.tube_info (patient_id, position_key)
   WHERE tube_status = 'active' AND position_key IS NOT NULL;
 
+ALTER TABLE tube_care.tube_info ADD UNIQUE (id, patient_id);
 COMMENT ON TABLE tube_care.tube_info IS '引流管信息';
 ```
 
@@ -116,7 +117,7 @@ CREATE TABLE tube_care.daily_records (
 
   -- 记录元数据
   recorder_role   TEXT NOT NULL DEFAULT 'patient',       -- patient/family
-  data_confidence TEXT NOT NULL DEFAULT 'verified',      -- verified/needs_confirmation
+  data_confidence TEXT NOT NULL DEFAULT 'verified' CHECK (data_confidence IN ('verified', 'needs_confirmation')), -- 缺失记录另属评估充分性
   data_quality_note TEXT,                                -- 数据质量备注
 
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -128,6 +129,7 @@ CREATE TABLE tube_care.daily_records (
 
 CREATE INDEX idx_daily_records_patient_date ON tube_care.daily_records (patient_id, record_date DESC);
 
+ALTER TABLE tube_care.daily_records ADD UNIQUE (id, patient_id);
 COMMENT ON TABLE tube_care.daily_records IS '每日记录主表（通用指标）';
 ```
 
@@ -139,8 +141,11 @@ CREATE TABLE tube_care.daily_record_tubes (
   daily_record_id UUID NOT NULL REFERENCES tube_care.daily_records(id) ON DELETE CASCADE,
   tube_id         UUID NOT NULL REFERENCES tube_care.tube_info(id),
   drainage_volume INTEGER NOT NULL,                      -- 该管24h引流量(ml)
-  fluid_color     TEXT,                                  -- clear/light_yellow/light_red/dark_red/turbid_yellow/turbid_green
-  is_clear        BOOLEAN,                               -- 是否清澈（对应医院表格"是否清澈"）
+  fluid_color     TEXT NOT NULL CHECK (fluid_color IN (
+    'golden_yellow', 'yellow_green', 'dark_green', 'brown', 'light_red',
+    'dark_red', 'bright_red', 'turbid_pus', 'clay_white', 'milky', 'other'
+  )), -- 与 common/enums.ts 的 FluidColor 保持同步
+  is_clear        BOOLEAN NOT NULL,                      -- 是否清澈（对应医院表格"是否清澈"）
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
 
   -- 同一天同一管仅一条记录
@@ -191,6 +196,29 @@ CREATE INDEX idx_site_photos_patient_date ON tube_care.tube_site_photos (patient
 COMMENT ON TABLE tube_care.tube_site_photos IS '管口照片';
 ```
 
+### 2.6a `fluid_color_photos` — 每管引流液“其他”颜色照片
+
+与管口照片分表，避免把引流液照片误作为管口照片展示。仅存**私有存储文件 ID**，不得持久化临时公开链接。
+
+```sql
+CREATE TABLE tube_care.fluid_color_photos (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  patient_id      UUID NOT NULL REFERENCES tube_care.patients(id),
+  daily_record_id UUID NOT NULL,
+  tube_id         UUID NOT NULL,
+  storage_file_id TEXT NOT NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FOREIGN KEY (daily_record_id, patient_id) REFERENCES tube_care.daily_records (id, patient_id),
+  FOREIGN KEY (tube_id, patient_id) REFERENCES tube_care.tube_info (id, patient_id),
+  FOREIGN KEY (daily_record_id, tube_id) REFERENCES tube_care.daily_record_tubes (daily_record_id, tube_id)
+);
+CREATE INDEX idx_fluid_color_photos_record_tube
+  ON tube_care.fluid_color_photos (daily_record_id, tube_id);
+```
+
+上传时服务端需验证患者、记录、管路同属一人且该管当日记录的 `fluid_color='other'`；同一管同日最多 2 张（事务内校验）。只有授权医护可取短期访问链接，撤权后不得再签发。未完成照片上传的 `other` 标记待确认，不得视作正常颜色。
+
+
 ### 2.7 `dashboard_snapshots` — 首页看板快照（读模型）
 
 ```sql
@@ -212,9 +240,8 @@ COMMENT ON TABLE tube_care.dashboard_snapshots IS '首页看板快照（读模�
 -- {
 --   "latest_record": {
 --     "record_date": "2026-07-28",
---     "drainage_volume": 25,
---     "fluid_color": "clear",
---     "fluid_color_display": "清亮"
+--     "tubes": [{"tube_id": "<uuid>", "drainage_volume": 25,
+--                "fluid_color": "golden_yellow", "is_clear": true}]
 --   },
 --   "recent_volumes": [30, 28, 25],
 --   "recent_trend": "decreasing",
@@ -224,7 +251,7 @@ COMMENT ON TABLE tube_care.dashboard_snapshots IS '首页看板快照（读模�
 --     "criteria": [
 --       {"key": "drainage_volume", "met": true, "days_met": 3, "required_days": 3},
 --       {"key": "fluid_color", "met": true},
---       {"key": "fluid_nature", "met": true},
+--       {"key": "is_clear", "met": true},
 --       {"key": "amylase", "met": false, "checked": false},
 --       {"key": "infection", "met": true},
 --       {"key": "temperature", "met": true},
@@ -391,6 +418,7 @@ COMMENT ON TABLE tube_care.user_consents IS '用户同意记录';
 | `daily_record_tubes` | `(daily_record_id)` | 按日查询各管数据 |
 | `amylase_records` | `(patient_id, test_date DESC)` | 淀粉酶历史 |
 | `tube_site_photos` | `(patient_id, photo_date DESC)` | 管口照片查询 |
+| `fluid_color_photos` | `(daily_record_id, tube_id)` | 按日和管查询引流液照片 |
 | `dashboard_snapshots` | `(patient_id, snapshot_date DESC)` | 首页快照 |
 | `nurse_patient_relations` | `(nurse_user_id)` | 医护患者列表 |
 | `kb_articles` | `(published_at DESC) WHERE status = 'published'` | 已发布文章排序 |
@@ -406,7 +434,7 @@ COMMENT ON TABLE tube_care.user_consents IS '用户同意记录';
 
 ## 4. RLS 安全策略
 
-### 4.1 患者数据表 RLS
+### 4.1 患者数据表 RLS（以下为示例，尚不足以上线）
 
 患者本人只能访问 `patients.user_id` 与当前 `auth.uid()`(openid) 匹配的数据。
 
@@ -417,6 +445,7 @@ ALTER TABLE tube_care.daily_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tube_care.tube_info ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tube_care.amylase_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tube_care.tube_site_photos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tube_care.fluid_color_photos ENABLE ROW LEVEL SECURITY;
 
 -- 患者策略：仅访问自己的数据
 CREATE POLICY patient_self_access ON tube_care.patients
@@ -449,6 +478,8 @@ CREATE POLICY nurse_access ON tube_care.daily_records
   ));
 ```
 
+**生产策略验收门槛**：上述策略仅展示 `patients` / `daily_records` 的思路。`daily_record_tubes`、`fluid_color_photos`、`tube_site_photos`、`amylase_records`、`dashboard_snapshots`、同意书、照护绑定及医护/管理员相关表仍须逐表编写读写策略；默认拒绝不能误当作已有授权。每次连接均需经实际 CloudBase PG 验证用户身份是否能安全注入 RLS（避免连接池串用），在服务端再次校验记录、管路和患者的归属，建立本人/家属/医护/跨机构越权负面测试。只有实际部署并通过这些测试后才能在真实患者环境启用。
+
 ---
 
 ## 5. 迁移脚本
@@ -464,14 +495,15 @@ cloudfunctions/db-migrate/migrations/
 ├── 005_create_daily_record_tubes.sql
 ├── 006_create_amylase_records.sql
 ├── 007_create_tube_site_photos.sql
-├── 008_create_dashboard_snapshots.sql
-├── 009_create_nurse_patient_relations.sql
-├── 010_create_contact_logs.sql
-├── 011_create_kb_tables.sql
-├── 012_create_care_bindings.sql
-├── 013_create_user_consents.sql
-├── 014_seed_kb_categories.sql
-└── 015_enable_rls.sql
+├── 008_create_fluid_color_photos.sql
+├── 009_create_dashboard_snapshots.sql
+├── 010_create_nurse_patient_relations.sql
+├── 011_create_contact_logs.sql
+├── 012_create_kb_tables.sql
+├── 013_create_care_bindings.sql
+├── 014_create_user_consents.sql
+├── 015_seed_kb_categories.sql
+└── 016_enable_rls.sql
 ```
 
 ### 迁移管理云函数

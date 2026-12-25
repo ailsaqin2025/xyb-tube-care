@@ -167,9 +167,10 @@
 
 | 标记 | 含义 | 触发条件 |
 |------|------|---------|
-| `verified` 已核实 | 数据可信 | 患者本人记录 + 连续记录 |
-| `needs_confirmation` 待确认 | 需要核实 | 家属代记 / 数据异常波动 |
-| `insufficient_data` 数据不足 | 无法评估 | 连续 3 天以上未记录 |
+| `verified` 已核实 | 数据可信 | 患者本人提交且通过字段校验 |
+| `needs_confirmation` 待确认 | 需要核实 | 家属代记 / 待人工确认的记录 |
+
+`insufficient_data` 属于**评估结果的数据充分性**，不是已经存在的每日记录 `data_confidence`；缺少记录不能伪造一条“数据不足”的记录。评估阈值/患者文案须经临床批准。
 
 ---
 
@@ -297,7 +298,7 @@ pages/nurse/patient-list (患者列表)
 | 引流管类型 | 选择：腹腔引流管 / 胰肠引流管 / 胆肠引流管 | 是 | 对应医院表格①②③ |
 | 引流管名称 | 文本 | 否 | 如"胰肠吻合口引流管" |
 | 24h 引流量 | 数字输入 (ml) | **是** | **每管各自记录**，不是总量 |
-| 引流液颜色 | 选择：清亮 / 淡黄 / 淡红 / 暗红 / 浑浊黄 / 浑浊绿 + **「其他（拍照上传）」** | **是** | **每管各自记录**。当使用者无法判断颜色倾向时，可选"其他"并拍照上传引流液实际颜色照片，供医护端参考 |
+| 引流液颜色 | 从 `common/enums.ts` 的 `FluidColor` 选择（10 种已命名选项 + **「其他（拍照上传）」**） | **是** | **每管各自记录**。当使用者无法判断颜色倾向时，可选"其他"并拍照上传引流液实际颜色照片，供医护端参考 |
 | 是否清澈 | 是否 | 是 | **每管各自记录**，对应医院表格"是否清澈" |
 
 #### 通用指标区（每日一次，不分管）
@@ -317,7 +318,7 @@ pages/nurse/patient-list (患者列表)
 - 患者基础信息区折叠（首次填写后默认收起，可展开修改）
 - 引流管记录区按管数量动态渲染（最少 1 组，最多 4 组）
 - 已确认的位置使用 `position_key`（`right_upper` / `right_lower` / `left_upper` / `left_lower`）；正面视角患者右侧在画面左侧。未确认位置不在人体图上绘制，不自动填入画面中央；同一患者在用管不得占用重复位置。图中编号、状态、标签和列表来自同一份在用管数据。
-- **引流液颜色「其他」选项**: 在比色卡末尾增加"📷 其他"按钮，选中后展开拍照上传区域，可拍摄引流液实际颜色照片（最多 2 张），保存时 `fluid_color = 'other'` 并附带照片 URL，医护端可在查看记录时点开查看
+- **引流液颜色「其他」选项**: 在比色卡末尾增加"📷 其他"按钮，选中后展开拍照上传区域，可拍摄引流液实际颜色照片（最多 2 张），保存时 `fluid_color = 'other'`，再通过私有照片上传接口关联 `daily_record_id` 和 `tube_id`（最多 2 张）；任何照片不以公开 URL 保存在记录里，未上传完成不得按正常颜色评估，医护端授权后凭短期链接查看
 - 通用指标区在所有管记录下方
 - 保存按钮固定在底部（`position: fixed` + safe-area）
 - 保存成功后 Toast 提示 + 自动回到首页
@@ -500,6 +501,7 @@ pages/nurse/patient-list (患者列表)
 | `daily_record_tubes` | 每管每日引流数据（子表） | D2 |
 | `amylase_records` | 引流液淀粉酶检测记录 | D2 |
 | `tube_site_photos` | 管口照片 | D2 |
+| `fluid_color_photos` | 每管“其他”颜色私有照片 | D2 |
 | `nurse_patient_relations` | 医护-患者关联 | D6 |
 | `contact_logs` | 医护联系记录 | D6 |
 | `kb_articles` | 科普文章 | D5 |
@@ -543,7 +545,7 @@ daily_record_tubes:
   daily_record_id UUID NOT NULL REFERENCES daily_records(id) ON DELETE CASCADE
   tube_id         UUID NOT NULL REFERENCES tube_info(id)
   drainage_volume INTEGER          -- 该管24h引流量(ml)
-  fluid_color     TEXT             -- clear/light_yellow/light_red/dark_red/turbid_yellow/turbid_green
+  fluid_color     TEXT             -- common/enums.ts 的 FluidColor，含 other
   is_clear        BOOLEAN          -- 是否清澈，对应医院表格"是否清澈"
   UNIQUE (daily_record_id, tube_id)
 ```
@@ -554,13 +556,13 @@ daily_record_tubes:
 
 | 字段 | 存储值 | 展示值 |
 |------|--------|--------|
-| `fluid_color` | `clear` / `light_yellow` / `light_red` / `dark_red` / `turbid_yellow` / `turbid_green` | 清亮 / 淡黄 / 淡红 / 暗红 / 浑浊黄 / 浑浊绿 |
+| `fluid_color` | `common/enums.ts` 的 `FluidColor` 11 个键（含 `other`） | 参照共享映射；`other` 表示待医护确认 |
 | `is_clear` | `true` / `false` | 是 / 否 |
 | `site_condition` | `normal` / `redness` / `exudate` / `pain` / `purulent` | 正常 / 红肿 / 渗液 / 疼痛 / 有脓 |
 | `abdominal_pain` | `none` / `mild` / `moderate` / `severe` | 无 / 轻微 / 中度 / 严重 |
 | `diet_status` | `normal` / `reduced` / `significantly_reduced` | 正常 / 比平时少 / 明显减少 |
 | `bowel_status` | `normal` / `constipation` / `diarrhea` / `not_yet` | 正常 / 便秘 / 腹泻 / 未排便 |
-| `data_confidence` | `verified` / `needs_confirmation` / `insufficient_data` | 已核实 / 待确认 / 数据不足 |
+| `data_confidence` | `verified` / `needs_confirmation` | 已核实 / 待确认；评估数据不足另用 `RemovalLevel.insufficient_data` |
 
 ---
 
@@ -651,11 +653,11 @@ daily_record_tubes:
 | Task | 内容 | 依赖 |
 |------|------|------|
 | T1 | 项目脚手架：目录结构、环境变量、CloudBase 初始化 | - |
-| T2 | DB 迁移：`patients` + `tube_info` + `daily_records` | T1 |
-| T3 | Domain 层：枚举映射、拔管评估计算逻辑 | T2 |
-| T4 | OpenAPI 契约：患者 API 定义 | T3 |
-| T5 | 云函数：患者 CRUD + 记录 CRUD | T4 |
-| T6 | `api-client` 包生成 | T5 |
+| T2 | 确定共享枚举、四管/照片与患者数据规则，完成患者 OpenAPI 契约 | T1 |
+| T3 | DB 迁移：`patients`、`tube_info`、`daily_records`、每管记录及私有照片 | T2 |
+| T4 | 患者/照护者认证与授权矩阵及越权拒绝测试 | T2 |
+| T5 | 云函数：患者 CRUD + 记录 CRUD | T3, T4 |
+| T6 | 从 OpenAPI 生成 `api-client` 包及契约校验 | T2 |
 | T7 | 小程序框架：Tab 栏、主题 Token、全局样式 | T1 |
 | T8 | 同意书页面 + 用户认证流程 | T7 |
 | T9 | 首页看板页面 (`pages/index/index`) | T6, T8 |
@@ -670,11 +672,11 @@ daily_record_tubes:
 
 | Task | 内容 | 依赖 |
 |------|------|------|
-| T16 | 医护端 DB 迁移：`nurse_patient_relations` + `contact_logs` | T2 |
+| T16 | 医护端 DB 迁移：`nurse_patient_relations` + `contact_logs` | T3 |
 | T17 | 医护端云函数 | T16 |
 | T18 | 医护端患者列表页面 | T17 |
 | T19 | 医护端患者详情页面 | T17 |
-| T20 | 拔管评估模型完整实现 | T14 |
+| T20 | 临床负责人签字确认规则、缺失数据和文案后实现辅助评估并建立回归测试 | T14, 临床审批 |
 
 ### 11.4 M2 核心 Task 拆解
 

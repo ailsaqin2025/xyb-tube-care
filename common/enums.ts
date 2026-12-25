@@ -20,6 +20,7 @@ export const FluidColor = {
   turbid_pus: "浑浊脓性",
   clay_white: "陶土色",
   milky: "乳糜",
+  other: "其他（待医护确认）",
 } as const;
 
 export type FluidColorKey = keyof typeof FluidColor;
@@ -35,6 +36,7 @@ export const FluidColorColors: Record<FluidColorKey, string> = {
   turbid_pus: "#C8A83C",
   clay_white: "#D5CFC0",
   milky: "#F0E8D0",
+  other: "#9E9E9E",
 };
 
 // ============================================================
