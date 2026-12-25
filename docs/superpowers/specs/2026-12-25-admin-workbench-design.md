@@ -38,7 +38,7 @@
 - `packages/contracts`：以 OpenAPI 生成客户端类型和校验测试；原 `common/enums.ts` 与旧 `FluidColor` 口径需先统一，不把两套枚举继续复制到 Web。
 - `packages/authz`（仅服务端）：集中判断 `subject + action + resource + institution + patient_assignment`；患者本人、照护者和医护沿用同一授权域模型，但临床数据必须额外校验患者归属；前端菜单权限仅用于体验。
 - `packages/analytics`（服务端）：统一指标定义、查询参数、脱敏规则与聚合任务，禁止浏览器直接查询 PG。
-- `packages/notifications`（仅服务端）：事件、模板、通道适配器、凭证引用、去重、重试和审计；对接站内通知 / Webhook / 飞书 / 企业微信 / Bark / 微信订阅消息。只复用核心调度，不让 UI 直接持有推送密钥。
+- `packages/notifications`（仅服务端）：事件、模板、通道适配器、凭证引用、去重、重试和审计；对接站内通知 / Webhook / 飞书 / 企业微信 / Bark / PushPlus / 微信小程序订阅消息 / 短信（先选腾讯云适配器）。只复用核心调度，不让 UI 直接持有推送密钥。
 - Web 单独放 `apps/admin-web`；API 包可由小程序与 Web 共享，但小程序原生页面和 React 组件不强行共用。`cloudfunctions/admin-api` 和 `notification-worker` 分开部署，复用同一配置和鉴权中间件；迁移仍由 `db-migrate` 管理。
 
 ### 成熟模块候选（选型，不是已安装依赖）
@@ -105,9 +105,21 @@
 | 飞书群机器人 | 服务器调用群机器人 webhook；支持签名校验，群内仅发脱敏摘要 | 限定组织可控群和管理员，按官方签名/限流约束实现，不把 webhook 写入浏览器 |
 | 企业微信消息推送（群机器人） | 企业微信群内通知；优先内部工作群 | webhook URL 是凭证；仅授权群、最小内容；与企业应用定向消息是两种不同能力，另行选型 |
 | Bark | 经批准的个人 iOS 辅助通知；建议自建 Bark server，并只传脱敏摘要 | 个人终端/第三方推送的合规性、设备丢失和送达可靠性需审定；**不能作为唯一临床通道** |
-| 微信 Push | 若指小程序订阅消息：由用户在符合微信规则的点击场景主动授权后发送，模板/频次/对象受平台限制；若指企业微信应用消息则另立集成 | 不可把“微信 push”当任意主动群发或可用来替代站内待办；人员微信身份匹配需验证 |
+| PushPlus（独立适配器） | 服务端使用 PushPlus token 以 HTTPS POST 提交脱敏消息；可配置 `channel=wechat` 等已审核渠道及 `topic` / `to`，只面向明确绑定且同意的收件人 | token 是凭证；PushPlus 的微信公众号渠道**不等于**小程序订阅消息或企业微信；第三方数据处理、目标绑定与资费需先评审；`code=200` 仅表示接受请求，最终状态须查流水号或回调 |
+| 微信小程序订阅消息（直连） | 服务端用小程序 AppID/AppSecret 获取/刷新 `access_token`，按已配置模板 ID 和当前小程序 `openid` 发送；小程序在用户主动触发的合规场景请求订阅 | 必须有可用模板、用户实际接受订阅及有效发送次数；仅面向有匹配 `openid` 的授权用户，不能仅填 API Key 后任意推送，也不能把医院 SSO 身份直接当微信收件人 |
+| 短信（先选腾讯云短信） | 服务端使用 SecretId/SecretKey 调用已审核的通知类短信模板；配置 SmsSdkAppId、签名、TemplateId 和模板参数映射 | 不接受任意短信正文；先有已审核签名/模板、核实号码、相应告知/同意与预算、配额/静默时段；供应商返回受理不等于手机实际送达，失败保留站内待办 |
 
 通道配置页包括：机构作用域、目的用途、模板版本、启停、负责人、脱敏级别、密钥引用（只显示掩码）、最后测试时间/结果、失败率及审计记录。创建/修改/停用通道需授权；**测试发送只用固定的无患者数据示例**。处理 Webhook 时不允许用户指定任意目标、HTTP/内网地址或重定向绕过，发件服务只读取服务端凭证管理器中的密钥。撤权/解绑患者后停止新推送并限制旧链接访问；对已发群消息无法撤回的风险应写入隐私评审。
+
+**新增通道配置表单（方案，非已实现）**：
+
+| 类型 | 后台输入项 | 启用前检查及投递结果 |
+|---|---|---|
+| `pushplus` | 写入一次的 token、已审核的 `channel`（如 `wechat`）、受控的 `topic` / `to`、文本模板；禁止自定义 `callbackUrl` 或任意 `option` | 用已绑定的管理员测试账号收消息；保留 PushPlus 流水号，查询异步结果/校验可信回调，不能把同步 `code=200` 记为送达 |
+| `wechat_mini_subscribe` | 小程序 AppID、写入一次的 AppSecret、已审核订阅模板 ID、模板变量映射、合法小程序页面路径与环境 | 验证 AppID/模板匹配、当前收件人 `openid` 归属与有效订阅次数；后台只缓存短期 `access_token` 并处理失效；测试账号须先在小程序完成订阅 |
+| `sms_tencent` | 写入一次的 SecretId/SecretKey、SmsSdkAppId、已审核签名/模板 ID、只允许脱敏字段的参数映射；其他供应商需另做适配器 | 仅向已核实且授权的号码发送；验证发送额度、静默时段、频率与余额，分开记录供应商受理/最终状态及费用；测试仅用获授权测试号码 |
+
+**配置到启用**：新建为 `draft` → 服务端安全保存凭证引用并校验必填配置 → 固定无患者数据的测试投递 `test_passed` → 管理员启用 `enabled`。测试通过不等于临床报警获批；真实患者通知仍须完成收件人绑定/订阅、临床与隐私审批及值班责任配置，否则只在站内排队。密钥在管理员一次性 HTTPS 配置表单中提交，服务端立即转入密钥管理器；列表/详情/审计/日志不回显原文，仅显示掩码、更新时间与测试状态，支持轮换和停用。重试时不复用已失效的订阅许可；PushPlus `wechat` 和微信直连是不同适配器，不同时默认发送，避免重复推送。
 
 ## 7. 数据与 API 扩展草案（实施前细化）
 
@@ -120,7 +132,7 @@
 | `patient_assignments` | 机构、患者、负责人员、角色、起止时间、授予/撤销者、理由；与既有 `nurse_patient_relations` 制定兼容/迁移策略，避免双写分叉 |
 | `followup_tasks` | 患者、负责人员、计划/到期/完成时间、状态及关联 `contact_log_id`；记录任务历史 |
 | `alert_rules`, `alert_events` | 机构、临床批准的规则 ID/版本、输入日期与数据质量、事件键、状态、负责者、时间、审计摘要；唯一事件键 |
-| `notification_channels`, `notification_deliveries`, `notification_outbox` | 机构、渠道类型、凭证**引用**、模板版本、目标/去重键、状态、次数、下次尝试、供应商回执（脱敏）；凭证值不入库明文 |
+| `notification_channels`, `notification_deliveries`, `notification_outbox` | 机构、渠道类型（含 `pushplus` / `wechat_mini_subscribe` / `sms_tencent`）、凭证**引用**、非敏感配置、模板版本、目标/去重键、状态、次数、下次尝试、供应商回执（脱敏）；凭证值不入库明文 |
 | `audit_events` | actor、scope、action、resource、correlation、结果、时间、必要的变更摘要；不可由普通角色删除 |
 | `analytics_daily`（可选） | 机构、日期、指标版本与聚合计数、生成时间；总量不大时先用授权 SQL 查询，证明有性能需求再建物化汇总 |
 
@@ -135,7 +147,7 @@
 | 患者关联 | `GET /staff/patients`, `GET /staff/patients/{id}`, `POST /admin/patient-assignments`, `DELETE /admin/patient-assignments/{id}` | 读者需有效分配；分配变更需管理员 |
 | 随访 | `GET/POST /staff/followup-tasks`, `PATCH /staff/followup-tasks/{id}` | 有效分配者、科室范围 |
 | 报警 | `GET /staff/alerts`, `POST /staff/alerts/{id}/ack`, `POST /staff/alerts/{id}/resolve` | 经分配可见者；状态变更需幂等 |
-| 通道 | `GET/POST /admin/notification-channels`, `PATCH /admin/notification-channels/{id}`, `POST /admin/notification-channels/{id}/test` | 机构管理员；test 固定无真实患者内容 |
+| 通道 | `GET/POST /admin/notification-channels`, `PATCH /admin/notification-channels/{id}`, `POST /admin/notification-channels/{id}/test` | 机构管理员；凭证只写不读，GET 只返回掩码；test 固定无真实患者内容并限定授权测试收件人 |
 | 分析 | `GET /admin/analytics/summary`, `GET /admin/analytics/trends` | 服务端按机构/分配/角色聚合，不给未授权明细 |
 
 已有 `/nurse/*` 端点保留或统一迁移到 `/staff/*`，必须决定兼容策略后再修改契约；登录接口 `/common/auth/login` 当前全局 Bearer 安全规则继承不合理，应显式标记登录无需既有令牌并明确员工 Web 登录与患者微信登录的不同身份流程。
@@ -147,17 +159,19 @@
 | P0 | 产品、临床、隐私负责人确定机构与身份边界、授权矩阵、告警规则及响应职责；定稿指标字典、脱敏策略、同意/告知范围；对齐原有枚举/API/RLS 设计，先于开发完善 OpenAPI 与迁移方案。 |
 | P1 | 患者闭环所需的员工邀请/停用、患者分配与站内任务壳；患者/员工/跨机构越权测试和照片访问拒绝测试通过。 |
 | P2 | Web 医护主流程：患者列表/趋势、随访任务、联系记录、人工确认报警中心；规则经临床审批，站内事件闭环，通知 worker 有去重与失败回放。 |
-| P3 | 统计首页与指标字典验收；逐个启用飞书/企业微信/通用 webhook、Bark、微信订阅消息（以后两者受合规/平台限制）；通道故障、撤权、重复投递演练通过。 |
+| P3 | 统计首页与指标字典验收；逐个启用飞书/企业微信/通用 webhook、Bark、PushPlus、微信小程序订阅消息、短信（均需各自的账号/模板/订阅/隐私审批）；通道故障、撤权、重复投递演练通过。 |
 | P4 | 内容审核后台、复杂分析、自助报表与受控导出、值班与通道编排；监控、恢复、数据保留和灾备演练。 |
 
-**待负责人决定**：① 是否有医院 SSO/企业微信可用，机构/科室与患者归属如何导入；② 医护端小程序是否保留移动场景；③ 哪些临床阈值经谁批准，非工作时间谁处理且如何避免误称“实时监护”；④ 推送可用的企业/个人设备、数据驻留和患者同意范围；⑤ 组织级分析的小样本阈值、保留期限和导出流程。没有这些决定，不应启用真实患者数据和外部临床报警。
+**待负责人决定**：① 已选医院 SSO/企业微信身份源，待提供协议、机构/科室与患者归属导入映射；② 医护端小程序是否保留移动场景；③ 哪些临床阈值经谁批准，非工作时间谁处理且如何避免误称“实时监护”；④ 推送可用的企业/个人设备、数据驻留和患者同意范围；⑤ 组织级分析的小样本阈值、保留期限和导出流程；⑥ “微信”最终指定小程序订阅消息还是公众号消息，短信供应商是否选腾讯云，PushPlus/短信所需账号、模板、资费和数据处理协议。没有这些决定，不应启用真实患者数据和外部临床报警。
 
 ## 9. 参考与核对范围
 
 以下为选型与平台能力的官方/项目来源；具体部署前应再核查当时版本、许可和接口限制：
 
 - [CloudBase 自定义登录](https://docs.cloudbase.net/en/authentication-v3/method/custom-login)：服务器签发身份票据，私钥不得放进浏览器/小程序。
-- [微信小程序订阅消息](https://developers.weixin.qq.com/miniprogram/dev/api/open-api/subscribe-message/wx.requestSubscribeMessage.html)：用户点击行为、模板订阅/拒绝规则。
+- [微信小程序订阅消息](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/subscribe-message.html)、[服务端发送接口](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-message-management/subscribe-message/api_sendmessage.html)：模板、用户订阅、`openid` 与 `access_token` 要求。
+- [PushPlus 官方消息接口](https://www.pushplus.plus/doc/guide/api.html)：令牌、`channel=wechat`、`topic` / `to` 和异步投递状态。
+- [腾讯云短信 SendSms](https://cloud.tencent.com/document/api/382/55981)：SecretId/SecretKey、应用 ID、已审核签名/模板及返回状态。
 - [飞书自定义机器人指南](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot?lang=zh-CN)：Webhook、签名与安全设置。
 - [企业微信消息推送说明](https://developer.work.weixin.qq.com/document/path/91770)：群消息 Webhook 和密钥保护。
 - [Bark 服务端及 API](https://github.com/Finb/bark-server)：部署与个人设备推送。
