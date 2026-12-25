@@ -652,7 +652,7 @@ components:
         position_key:
           type: string
           nullable: true
-          enum: [right_upper, right_lower, left_upper, left_lower]
+          enum: [right_upper, right_lower, left_upper, left_lower, null]
           description: 未确认时为 null，前端不绘制点位
         tube_status:
           type: string
